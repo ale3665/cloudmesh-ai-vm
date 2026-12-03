@@ -1008,3 +1008,41 @@ def test_delete_preserves_lease_with_malformed_flavor_reservation(provider):
 
     cm.chi.server.delete_server.assert_called_once_with("server-123")
     lease.delete.assert_not_called()
+
+
+def test_start_uses_reserved_flavor_without_scheduler_hint(
+    provider, lease_start_setup
+):
+    """KVM@TACC should use the reserved flavor without a redundant hint."""
+    cm = lease_start_setup
+
+    cm.chi.lease.list_leases.return_value = []
+
+    lease = cm.chi.lease.Lease.return_value
+    lease.id = "lease-test-123"
+    lease.status = "ACTIVE"
+    lease.flavor_reservations = [
+        {"id": "reservation-test-456", "status": "active"}
+    ]
+
+    reserved_flavor = cm.chi.server.Flavor.return_value
+    reserved_flavor.name = "reservation:reservation-test-456"
+    lease.get_reserved_flavors.return_value = [reserved_flavor]
+
+    vm = cm.chi.server.Server.return_value
+    vm.id = "vm-test-789"
+
+    provider.start(name="test-vm", assign_ip=False)
+
+    cm.chi.lease.Lease.assert_called_once()
+    lease.add_flavor_reservation.assert_called_once_with(
+        id="flavor-123", amount=1
+    )
+    lease.wait.assert_called_once_with(status="active", timeout=300)
+
+    server_kwargs = cm.chi.server.Server.call_args.kwargs
+
+    assert server_kwargs["flavor_name"] == (
+        "reservation:reservation-test-456"
+    )
+    assert "reservation_id" not in server_kwargs

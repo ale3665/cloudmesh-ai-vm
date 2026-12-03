@@ -732,9 +732,10 @@ class Provider(CloudBaseManager):
 
             actual_flavor_name = lease.get_reserved_flavors()[0].name
 
+            # The reservation-specific flavor already constrains Nova placement.
+            # An additional reservation scheduler hint causes NoValidHost on KVM@TACC.
             s = chi.server.Server(
                 name=vm_name,
-                reservation_id=reservation_id,
                 image_name=image_name,
                 flavor_name=actual_flavor_name,
                 key_name=key_name,
